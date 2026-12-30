@@ -1,8 +1,14 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Long, ObjectId, type Collection } from 'mongodb'
-import { defineView, PopulateUnresolvedError, type DocumentSelection } from '../src/index.ts'
-import { seedDatabase, testIds } from './shared.ts'
+import {
+  defineProjection,
+  defineView,
+  PopulateUnresolvedError,
+  type DocumentSelection,
+  type Projected,
+} from '../src/index.ts'
+import { seedDatabase, testIds, type UserDocument } from './shared.ts'
 
 test('findByIds preserves order, duplicates and missing positions with one root query', async () => {
   const { users, courses } = await seedDatabase()
@@ -208,4 +214,18 @@ test('findByIds retains native null and composite map ID matching', async () => 
     new Map([['value', 1]]),
   ])
   assert.deepEqual(result.map((doc) => doc?.name), ['second', 'null', 'first'])
+})
+
+test('defineProjection returns its selection for native queries and views to share', async () => {
+  const { users } = await seedDatabase()
+  const selection = { name: 1 } as const
+  const fields = defineProjection<UserDocument>()(selection)
+  assert.equal(fields, selection)
+
+  const native = await users
+    .find<Projected<UserDocument, typeof fields>>({ _id: 1 }, { projection: fields })
+    .toArray()
+  const viewed = await defineView({ collection: users, select: fields }).find({ _id: 1 })
+  assert.deepEqual(native, [{ _id: 1, name: 'Alice' }])
+  assert.deepEqual(viewed, native)
 })

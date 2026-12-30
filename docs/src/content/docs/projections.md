@@ -1,6 +1,6 @@
 ---
 title: Typed MongoDB projections in TypeScript
-description: Choose the fields a MongoDB query returns, infer the TypeScript result type from them, and reuse selections and document types.
+description: Choose the fields a MongoDB query returns, infer the TypeScript result type from them, and share typed projections with native queries.
 ---
 
 A view's `select` sets which fields its queries return, and TypeScript infers the
@@ -57,6 +57,32 @@ import { prefixKeys } from 'mongodb-extras'
 const profileFields = prefixKeys('profile', { displayName: 1, avatar: 1 })
 // { 'profile.displayName': 1, 'profile.avatar': 1 }
 ```
+
+## Share a projection with native queries
+
+Use `defineProjection` to define a selection once and use it in both views and
+native queries. It also reports field names that don't exist in your document
+type, and suggests field names in your editor.
+
+```ts
+import { defineProjection, type Projected } from 'mongodb-extras'
+
+const articleFields = defineProjection<Article>()({ title: 1, publishedAt: 1 })
+const articleSummary = defineView({ collection: articles, select: articleFields })
+
+type ArticleSummary = Projected<Article, typeof articleFields>
+const summaries = await articles
+  .find<ArticleSummary>({ status: 'published' }, { projection: articleFields })
+  .toArray()
+```
+
+`Projected` is the type a native query returns for a projection. Pass it to the
+driver yourself, as in `find<ArticleSummary>`, because the driver does not infer
+result types from a projection. For the result of a view, including populated
+fields, use `InferViewDocument`.
+
+`defineProjection` needs the empty `()` after the type so that TypeScript can infer
+the selected fields.
 
 ## Reuse the inferred document type
 

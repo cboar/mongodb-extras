@@ -1,6 +1,15 @@
 // Compile-time checks included by tsconfig, not executed by the test runner.
-import { MongoClient, type ClientSession, type Collection, type Db, type ObjectId } from 'mongodb'
 import {
+  MongoClient,
+  type Binary,
+  type ClientSession,
+  type Collection,
+  type Db,
+  type Decimal128,
+  type ObjectId,
+} from 'mongodb'
+import {
+  defineProjection,
   defineView,
   groupByKey,
   lazyDatabase,
@@ -9,6 +18,7 @@ import {
   type InferViewDocument,
   type KeyGroups,
   type PopulateMap,
+  type Projected,
   type View,
   type ViewConfig,
   type ViewFindByIdsOptions,
@@ -456,3 +466,115 @@ const byTenant = groupByKey(comments, ({ tenant, articleId }) => ({ tenant, arti
 byTenant.get({ tenant: 'a', articleId })
 // @ts-expect-error Compound lookups require every key field.
 byTenant.get({ articleId })
+
+// --- defineProjection Type Tests ---
+interface AccountDoc {
+  name: string
+  email?: string
+  createdAt: Date
+  balance: Decimal128
+  payload?: Binary
+  profile: { avatar: string; bio?: string }
+  address?: { city: string; geo: { lat: number; lng: number } } | null
+  sessions: readonly { title: string; speakers: { id: ObjectId; role: string }[] }[]
+  matrix: { value: number; note: string }[][]
+  settings: Record<string, { enabled: boolean }>
+  extra: any
+  raw: unknown
+}
+
+declare const accounts: Collection<AccountDoc>
+const account = defineProjection<AccountDoc>()
+
+const preview = account({ name: 1, email: 1, 'profile.avatar': 1 })
+type PreviewSelection = Expect<
+  Equal<
+    typeof preview,
+    { readonly name: 1; readonly email: 1; readonly 'profile.avatar': 1 }
+  >
+>
+type Preview = Projected<AccountDoc, typeof preview>
+type PreviewDoc = Expect<
+  Equal<Preview, { _id: ObjectId; name: string; email?: string; profile: { avatar: string } }>
+>
+const native = accounts.find<Preview>({}, { projection: preview }).toArray()
+const previewView = defineView({ collection: accounts, select: preview })
+type NativeMatchesView = Expect<
+  Equal<Awaited<typeof native>[number], InferViewDocument<typeof previewView>>
+>
+
+const withoutId = account({ _id: 0, name: 1 })
+type WithoutId = Expect<Equal<Projected<AccountDoc, typeof withoutId>, { name: string }>>
+
+const nested = account({ 'sessions.speakers.role': 1, 'address.geo.lat': 1, 'matrix.value': 1 })
+type Nested = Expect<
+  Equal<
+    Projected<AccountDoc, typeof nested>,
+    {
+      _id: ObjectId
+      address?: { geo: { lat: number } } | null
+      sessions: readonly { speakers: { role: string }[] }[]
+      matrix: { value: number }[][]
+    }
+  >
+>
+
+interface TeamDoc {
+  _id: { region: string; code: number }
+  name: string
+  secret: string
+}
+declare const teams: Collection<TeamDoc>
+const publicTeam = defineProjection<TeamDoc>()({ secret: 0 })
+const publicTeamView = defineView({ collection: teams, select: publicTeam })
+type PublicTeam = Expect<
+  Equal<Projected<TeamDoc, typeof publicTeam>, { _id: TeamDoc['_id']; name: string }>
+>
+type PublicTeamView = Expect<
+  Equal<Projected<TeamDoc, typeof publicTeam>, InferViewDocument<typeof publicTeamView>>
+>
+const partialId = defineProjection<TeamDoc>()({ '_id.region': 1 })
+type PartialId = Expect<Equal<Projected<TeamDoc, typeof partialId>, { _id: { region: string } }>>
+
+// @ts-expect-error A typo is rejected beside a valid key.
+account({ name: 1, 'profile.avatr': 1 })
+// @ts-expect-error A typo is rejected on its own.
+account({ nme: 1 })
+// @ts-expect-error A typo is rejected inside nested arrays.
+account({ name: 1, 'sessions.speakers.rol': 1 })
+// @ts-expect-error Array positions are not projection paths.
+account({ name: 1, 'sessions.0.title': 1 })
+// @ts-expect-error Dates have no fields.
+account({ name: 1, 'createdAt.getTime': 1 })
+// @ts-expect-error BSON values have no fields.
+account({ name: 1, 'balance.bytes': 1 })
+// @ts-expect-error Binary values have no fields.
+account({ name: 1, 'payload.buffer': 1 })
+// @ts-expect-error Selection values are 0 or 1.
+account({ name: true })
+// @ts-expect-error Projection operators are outside the selection format.
+account({ sessions: { $slice: 1 } })
+
+// Fields of unknown shape accept any path.
+account({ 'settings.theme.enabled': 1, 'extra.a.b': 1, 'raw.a': 1 })
+defineProjection<any>()({ anything: 1, 'a.b': 1 })
+declare const dynamicSelection: Record<string, 0 | 1>
+account(dynamicSelection)
+
+// Recursive schemas are checked past the depth of editor suggestions.
+interface TreeDoc {
+  label: string
+  parent?: TreeDoc
+  children: TreeDoc[]
+}
+const tree = defineProjection<TreeDoc>()
+const deepTree = tree({ 'children.children.children.children.children.label': 1 })
+type DeepTree = Projected<TreeDoc, typeof deepTree>['children'][number]['children']
+// @ts-expect-error A deep typo is rejected.
+tree({ label: 1, 'children.children.children.children.children.lable': 1 })
+
+type Json = string | number | boolean | null | Json[] | { [key: string]: Json }
+defineProjection<{ name: string; data: Json }>()({ name: 1, 'data.a.b': 1 })
+
+type EventDoc = { type: string; detail: { kind: 'a'; a: string } | { kind: 'b'; b: number } }
+const event = defineProjection<EventDoc>()({ 'detail.kind': 1, 'detail.a': 1 })

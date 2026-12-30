@@ -12,7 +12,7 @@ TypeScript projection inference and reference population for the native MongoDB 
 
 ## Features
 
-- **[Typed projections](https://cboar.github.io/mongodb-extras/projections/#select-the-returned-fields):** result types contain only the fields you select, including nested fields.
+- **[Typed projections](https://cboar.github.io/mongodb-extras/projections/#select-the-returned-fields):** result types contain only the fields you select, including nested fields. `defineProjection` shares a checked selection with native queries.
 - **[Reference population](https://cboar.github.io/mongodb-extras/population/):** replace stored IDs with documents from other collections, including references inside nested objects and arrays. References are loaded in batches, not one query per document.
 - **[Missing-reference policies](https://cboar.github.io/mongodb-extras/population/#choose-how-unresolved-references-behave):** return `null`, remove the entry, or throw. The result type follows your choice.
 - **[Ordered ID lookups](https://cboar.github.io/mongodb-extras/queries/#findbyids-keep-the-order-of-your-ids):** `findByIds` returns documents in the order of the IDs you pass, with an optional filter.

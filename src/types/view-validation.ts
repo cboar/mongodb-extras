@@ -9,7 +9,7 @@ import type {
 } from './core.ts'
 import type { InferSchema } from './schema.ts'
 
-type IsAny<T> = 0 extends 1 & T ? true : false
+export type IsAny<T> = 0 extends 1 & T ? true : false
 
 /**
  * Views call the resolved collection's findOne with a filter and an options object
