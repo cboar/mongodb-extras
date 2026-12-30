@@ -1,6 +1,6 @@
 ---
 title: Typed MongoDB views in TypeScript
-description: Get started with mongodb-extras to infer MongoDB projections and populate references using the native Node.js driver.
+description: Get started with mongodb-extras, to infer MongoDB projections and populate references using the native Node.js driver.
 head:
   - tag: meta
     attrs:
@@ -8,12 +8,13 @@ head:
       content: website
 ---
 
-`mongodb-extras` adds projection inference and reference population to the native
-MongoDB Node.js driver. Define a reusable view, then query it with your existing
-filters, collections, and sessions.
+`mongodb-extras` adds typed projections and population to the native MongoDB
+Node.js driver. Define a reusable view, then query it with your existing filters,
+collections, and sessions.
 
-A view describes a read shape in your application. It does not create a MongoDB
-server-side view or change stored documents.
+A view exists only in your application. It is not a
+[MongoDB view](https://www.mongodb.com/docs/manual/core/views/), and it does not
+change stored documents.
 
 ## Install
 
@@ -21,8 +22,8 @@ server-side view or change stored documents.
 npm install mongodb-extras mongodb
 ```
 
-The package is ESM-only, requires Node.js 20 or newer, and supports MongoDB driver
-6 and 7. The examples use TypeScript in an ESM project with strict type checking.
+The package is ESM-only and requires Node.js 20 or later. It works with MongoDB
+Node.js driver 6 and 7. The examples assume TypeScript with `strict` enabled.
 
 ## Define your collections
 
@@ -56,8 +57,8 @@ const articles = db.collection<Article>('articles')
 
 ## Select fields and populate references
 
-Define a view for each reusable result shape. A populated field is replaced by
-the matching document from its target view.
+Define a view for each result shape you want to reuse. Populated references use
+the fields of their own view:
 
 ```ts
 const userPreview = defineView({
@@ -75,8 +76,8 @@ const articlePreview = defineView({
 })
 ```
 
-`_id` is retained by default. Populated paths are included automatically in an
-inclusion projection, so you do not need to repeat them in `select`.
+Results include `_id` by default. Populated fields are included too, so you don't
+need to repeat them in `select`.
 
 ## Query the view
 
@@ -95,18 +96,21 @@ for (const article of recentArticles) {
 await client.close()
 ```
 
-TypeScript infers the selected fields and populated relations. Here, `body` and
-`authorId.email` are absent from the result type. An unmatched reference becomes
-`null`; reference arrays keep their order and duplicates.
-
-`find` returns an array. Use `findOne` for a document or `null`, and `findByIds`
-when results must follow an input list of IDs.
+TypeScript infers the selected and populated fields, so `body` and
+`authorId.email` are missing from the result type. A reference with no matching
+document becomes `null` by default. You can
+[change this](/mongodb-extras/population/#choose-how-unresolved-references-behave)
+for each reference.
 
 ## Next steps
 
-- [Projections and queries](/mongodb-extras/projections/): selection rules,
-  inferred types, query options, ordered lookups, and custom reads.
-- [Populate references](/mongodb-extras/population/): nested paths,
-  foreign keys, relation filters, and missing-reference policies.
+- [Projections](/mongodb-extras/projections/): select fields and reuse the
+  inferred types.
+- [Population](/mongodb-extras/population/): populate nested fields and arrays,
+  filter references, and handle missing documents.
+- [Queries](/mongodb-extras/queries/): find documents, look up ordered IDs, use
+  sessions, and run aggregations.
+- [Grouping](/mongodb-extras/grouping/): attach documents that point back to your
+  results, such as the comments on each article.
 
-For writes and operations outside a view, keep using the native collection.
+Views only read data. For writes, keep using the native collection.

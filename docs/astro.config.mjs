@@ -36,8 +36,20 @@ export default defineConfig({
       },
       sidebar: [
         { label: 'Getting started', slug: 'index' },
-        { label: 'Projections & queries', slug: 'projections' },
-        { label: 'Population', slug: 'population' },
+        {
+          label: 'Define views',
+          items: [
+            { label: 'Projections', slug: 'projections' },
+            { label: 'Population', slug: 'population' },
+          ],
+        },
+        {
+          label: 'Read data',
+          items: [
+            { label: 'Queries', slug: 'queries' },
+            { label: 'Grouping', slug: 'grouping' },
+          ],
+        },
       ],
     }),
   ],
