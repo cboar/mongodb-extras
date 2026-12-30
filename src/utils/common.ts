@@ -6,9 +6,14 @@ export function toKeyString(value: unknown): string | null {
   return typeof serialized === 'string' ? serialized : null
 }
 
-/** Normalize native BSON promotions before matching requested and returned IDs. */
+/**
+ * Encode an ID or group key as BSON bytes, so equal values match across instances.
+ * The round trip first reduces numeric wrappers such as Long to plain numbers.
+ */
 export function toIdKeyString(value: unknown): string | null {
-  return toKeyString(BSON.deserialize(BSON.serialize({ value })).value)
+  const normalized = BSON.deserialize(BSON.serialize({ value }), { bsonRegExp: true })
+  if (normalized.value == null) return null
+  return Buffer.from(BSON.serialize(normalized)).toString('latin1')
 }
 
 export function getOrCreate<K, V>(map: Map<K, V>, key: K, create: () => V): V {

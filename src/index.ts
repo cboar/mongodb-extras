@@ -1,8 +1,10 @@
 export { PopulateUnresolvedError } from './populate/errors.ts'
 export { defineView } from './view/define.ts'
+export { groupByKey } from './lookup/group.ts'
 export { lazyDatabase } from './database/lazy.ts'
 export { prefixKeys } from './utils/path.ts'
 
+export type { KeyGroups } from './lookup/group.ts'
 export type { CollectionSource, LazyDatabase } from './types/collection.ts'
 export type {
   DocumentSelection,

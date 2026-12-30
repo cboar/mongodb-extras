@@ -2,10 +2,12 @@
 import { MongoClient, type ClientSession, type Collection, type Db, type ObjectId } from 'mongodb'
 import {
   defineView,
+  groupByKey,
   lazyDatabase,
   type CollectionSource,
   type DocumentSelection,
   type InferViewDocument,
+  type KeyGroups,
   type PopulateMap,
   type View,
   type ViewConfig,
@@ -423,3 +425,28 @@ defineView({
   // @ts-expect-error Optional policies also validate their values.
   populate: { friend: { view: unresolvedTarget, ...invalidOptionalPolicy } },
 })
+
+// --- groupByKey Type Tests ---
+interface CommentDoc {
+  _id: ObjectId
+  articleId?: ObjectId | null
+  tagIds: ObjectId[]
+  tenant: string
+}
+declare const comments: readonly CommentDoc[]
+declare const articleId: ObjectId
+
+const byArticle = groupByKey(comments, (comment) => comment.articleId)
+type ArticleGroups = Expect<Equal<typeof byArticle, KeyGroups<ObjectId, CommentDoc>>>
+type ArticleGroup = Expect<Equal<ReturnType<typeof byArticle.get>, readonly CommentDoc[]>>
+byArticle.get(null)
+// @ts-expect-error Lookups use the selected key type.
+byArticle.get('66d8f70a4d0f85c66a813df1')
+// @ts-expect-error Groups are readonly.
+byArticle.get(articleId).push(comments[0]!)
+// @ts-expect-error An array field is grouped as a whole, not by element.
+groupByKey(comments, (comment) => comment.tagIds).get(articleId)
+const byTenant = groupByKey(comments, ({ tenant, articleId }) => ({ tenant, articleId }))
+byTenant.get({ tenant: 'a', articleId })
+// @ts-expect-error Compound lookups require every key field.
+byTenant.get({ articleId })
