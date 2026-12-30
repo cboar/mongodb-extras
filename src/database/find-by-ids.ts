@@ -6,7 +6,7 @@ export async function findDocumentsByIds(
   collection: PopulateCollection,
   ids: readonly unknown[],
   projection?: DocumentSelection,
-  options?: ViewFindByIdsOptions,
+  { filter, ...options }: ViewFindByIdsOptions = {},
 ): Promise<Map<string | null, Record<string, unknown>>> {
   const omitId = projection?._id === 0
   if (omitId) {
@@ -15,8 +15,9 @@ export async function findDocumentsByIds(
     projection = selected
   }
 
+  const lookup = { _id: { $in: ids } }
   const results = await collection.find(
-    { _id: { $in: ids } },
+    filter === undefined ? lookup : { $and: [lookup, filter] },
     { ...options, projection, collation: { locale: 'simple' } },
   ).toArray() as Record<string, unknown>[]
 

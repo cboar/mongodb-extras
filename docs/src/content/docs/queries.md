@@ -75,8 +75,19 @@ const ordered = await articlePreview.findByIds([
 const found = ordered.filter((doc) => doc !== null)
 ```
 
-`findByIds` does not accept `sort`, `skip`, `limit`, or `collation`. String IDs are
-always case-sensitive. If your `_id` is an object, the view must return all of it
+Pass `filter` to return only some of the documents. A document that doesn't match
+the filter returns `null`, the same as a missing one. The filter can use fields the
+view doesn't return.
+
+```ts
+const publishedOnly = await articlePreview.findByIds([secondId, firstId], {
+  filter: { status: 'published' },
+})
+```
+
+`findByIds` does not accept `sort`, `skip`, `limit`, or `collation`. String IDs and
+strings in `filter` are always case-sensitive, even if the collection has a
+case-insensitive collation. If your `_id` is an object, the view must return all of it
 or leave it out with `_id: 0`. A view that selects only part of it, such as
 `'_id.region': 1`, throws a `TypeError`.
 

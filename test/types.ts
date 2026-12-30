@@ -11,6 +11,7 @@ import {
   type PopulateMap,
   type View,
   type ViewConfig,
+  type ViewFindByIdsOptions,
 } from '../src/index.ts'
 import type { TrackedCollection } from './shared.ts'
 
@@ -102,6 +103,11 @@ const orderedCourses = course.findByIds(['a', 'b'] as const)
 type OrderedCourses = Expect<Equal<Awaited<typeof orderedCourses>, (InferViewDocument<typeof course> | null)[]>>
 // @ts-expect-error IDs use the source schema.
 course.findByIds([123])
+course.findByIds(['a'], { filter: { title: 'Example', _id: { $ne: 'b' } }, session })
+// @ts-expect-error Lookup filters use the source schema.
+course.findByIds(['a'], { filter: { title: 123 } })
+const idOptions: ViewFindByIdsOptions = { filter: { title: 'Example' }, session }
+course.findByIds(['a'], idOptions)
 // @ts-expect-error Ordered lookup does not accept sort.
 course.findByIds([], { sort: { title: 1 } })
 

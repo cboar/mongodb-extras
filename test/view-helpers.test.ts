@@ -28,6 +28,31 @@ test('findByIds preserves order, duplicates and missing positions with one root 
   assert.deepEqual(objectResult.map((doc) => doc?.name), ['Bob', 'Alice', 'Bob'])
 })
 
+test('findByIds filters on source fields and populates only matching documents', async () => {
+  const { users, courses } = await seedDatabase()
+  const view = defineView({
+    collection: courses,
+    select: { title: 1 },
+    populate: { reviewer: { collection: users, select: { name: 1 } } },
+  })
+  const result = await view.findByIds([1, 10, 999, 1], { filter: { published: true } })
+  assert.deepEqual(result, [
+    { _id: 1, title: 'B', reviewer: { _id: testIds.user1Id, name: 'Alice' } },
+    null,
+    null,
+    { _id: 1, title: 'B', reviewer: { _id: testIds.user1Id, name: 'Alice' } },
+  ])
+  assert.deepEqual(users.queries, [{ _id: { $in: [testIds.user1Id] } }])
+  assert.equal(courses.queryCount, 1)
+})
+
+test('findByIds intersects its ID lookup with a filter on _id', async () => {
+  const { tags } = await seedDatabase()
+  const view = defineView({ collection: tags })
+  const result = await view.findByIds([1, 2], { filter: { _id: { $in: [2, 3] } } })
+  assert.deepEqual(result.map((doc) => doc?._id ?? null), [null, 2])
+})
+
 test('findByIds honors inclusive, exclusive and id-only exclusions without changing selections', async () => {
   const { tags } = await seedDatabase()
   const selections: DocumentSelection[] = [
@@ -72,13 +97,14 @@ test('findByIds matches BSON IDs across native numeric promotion settings', asyn
 
 test('findByIds uses binary matching even with a collection default collation', async () => {
   const { db } = await seedDatabase()
-  const collection = await db.createCollection<{ _id: string }>('collated_ids', {
+  const collection = await db.createCollection<{ _id: string; name: string }>('collated_ids', {
     collation: { locale: 'en', strength: 2 },
   })
-  await collection.insertOne({ _id: 'ABC' })
+  await collection.insertOne({ _id: 'ABC', name: 'Alice' })
   assert.ok(await collection.findOne({ _id: 'abc' }))
   const view = defineView({ collection })
-  assert.deepEqual(await view.findByIds(['abc', 'ABC']), [null, { _id: 'ABC' }])
+  assert.deepEqual(await view.findByIds(['abc', 'ABC']), [null, { _id: 'ABC', name: 'Alice' }])
+  assert.deepEqual(await view.findByIds(['ABC'], { filter: { name: 'alice' } }), [null])
 })
 
 test('findByIds skips empty input and rejects partial id projections before resolving providers', async () => {
