@@ -542,6 +542,8 @@ account({ name: 1, 'profile.avatr': 1 })
 account({ nme: 1 })
 // @ts-expect-error A typo is rejected inside nested arrays.
 account({ name: 1, 'sessions.speakers.rol': 1 })
+// @ts-expect-error A typo is rejected inside record values.
+account({ 'settings.theme.enabld': 1 })
 // @ts-expect-error Array positions are not projection paths.
 account({ name: 1, 'sessions.0.title': 1 })
 // @ts-expect-error Dates have no fields.

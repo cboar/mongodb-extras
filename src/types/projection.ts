@@ -21,13 +21,15 @@ type HasPath<T, P, Whole = T> = unknown extends T
         : HasPath<Item, P>
       : [keyof T] extends [never]
         ? true
-        : P extends keyof T
+        : P extends KnownKeys<T>
           ? true
           : P extends `${infer Head}.${infer Rest}`
             ? Head extends keyof T
               ? HasPath<T[Head], Rest>
               : false
-            : false
+            : P extends keyof T // Last, because a Record accepts any string, dots included
+              ? true
+              : false
 
 /** Maps selected paths that are missing from the document type to `never`. */
 export type ValidateSelection<T, S> = {
