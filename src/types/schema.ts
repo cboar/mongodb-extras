@@ -6,6 +6,25 @@ type ResolvedCol<C> = ResolvedCollection<EnsureCollectionSource<C>>
 
 type Flatten<T> = { [K in keyof T]: T[K] }
 
+// Shows the resulting shape in editors instead of the helpers that built it
+type Expand<T> = T extends infer U ? { [K in keyof U]: U[K] } : never
+
+/** Values without fields a projection or path can select. */
+export type Leaf =
+  | string
+  | number
+  | bigint
+  | boolean
+  | symbol
+  | null
+  | undefined
+  | Date
+  | RegExp
+  | Uint8Array
+  | ReadonlyMap<any, any>
+  | { readonly _bsontype: string }
+  | ((...args: any) => unknown)
+
 /**
  * Extracts the underlying document schema from a CollectionSource.
  * Accurately incorporates MongoDB's `WithId<TSchema>` behavior so `_id` is always present.
@@ -52,15 +71,44 @@ export type DirectKeys<S, IsRoot extends boolean> =
           : '_id'
       : never)
 
-export type ApplyProjectionNested<TValue, SubS> = TValue extends undefined
-  ? undefined
-  : TValue extends null
-    ? null
+/** MongoDB drops values without fields when it includes a nested path, and keeps them otherwise. */
+export type ApplyProjectionNested<TValue, SubS> = unknown extends TValue
+  ? TValue
+  : TValue extends Leaf
+    ? IsInclusive<SubS> extends true
+      ? never
+      : TValue
     : TValue extends (infer Item)[]
       ? ApplyProjectionNested<Item, SubS>[]
       : TValue extends readonly (infer Item)[]
         ? readonly ApplyProjectionNested<Item, SubS>[]
         : ApplyProjection<TValue, SubS, false>
+
+type MayDrop<TValue> = unknown extends TValue
+  ? true
+  : [Extract<TValue, Leaf>] extends [never]
+    ? false
+    : true
+
+type DroppableKeys<T, S> = keyof {
+  [K in keyof T as K extends SubKeys<S> ? (MayDrop<T[K]> extends true ? K : never) : never]: 1
+}
+
+type PickIncluded<T, S, Direct, Keys> = {
+  [K in keyof T as K extends Keys ? K : never]: K extends Direct
+    ? T[K]
+    : K extends string
+      ? ApplyProjectionNested<T[K], SubSelect<S, K>>
+      : T[K]
+}
+
+// Distributes over T so each member of a union keeps its own optional fields
+type ApplyInclusion<T, S, Direct> = T extends unknown
+  ? Expand<
+      PickIncluded<T, S, Direct, Direct | Exclude<SubKeys<S>, DroppableKeys<T, S>>> &
+        Partial<PickIncluded<T, S, Direct, Exclude<DroppableKeys<T, S>, Direct>>>
+    >
+  : never
 
 /**
  * Applies projection (`select`) to a document schema `T`.
@@ -73,15 +121,7 @@ export type ApplyProjection<T, S, IsRoot extends boolean = true> = S extends und
     : string extends keyof S
       ? T
       : IsInclusive<S> extends true
-        ? {
-            [K in keyof T as K extends DirectKeys<S, IsRoot> | SubKeys<S>
-              ? K
-              : never]: K extends DirectKeys<S, IsRoot>
-              ? T[K]
-              : K extends string
-                ? ApplyProjectionNested<T[K], SubSelect<S, K>>
-                : T[K]
-          }
+        ? ApplyInclusion<T, S, DirectKeys<S, IsRoot>>
         : {
             [K in keyof T as K extends ExcludedKeys<S> ? never : K]: K extends SubKeys<S>
               ? K extends string

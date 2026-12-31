@@ -3,11 +3,16 @@ title: Populate MongoDB references without an ORM
 description: Populate typed MongoDB references with reusable views, nested paths, custom foreign keys, filters, and explicit missing-reference policies.
 ---
 
-Population replaces stored reference values with documents from another view.
-The examples build on the `users`, `articles`, and `userPreview` definitions in
+Population replaces a stored reference, such as `authorId`, with a document from
+another view. To load documents that point back to your results, such as the
+comments on each article, use [grouping](/mongodb-extras/grouping/).
+
+The examples use the collections and views from
 [getting started](/mongodb-extras/).
 
 ## Populate a field or reference array
+
+Map each reference field to the view that populates it:
 
 ```ts
 const populatedArticles = defineView({
@@ -24,21 +29,25 @@ console.log(article?.authorId?.name)
 console.log(article?.reviewerIds.map((reviewer) => reviewer?.name))
 ```
 
-References match the target's `_id` by default. The target view controls the
-populated document's fields, so `userPreview` returns `_id` and `name`.
+The target view controls the fields of the populated document, so `userPreview`
+returns `_id` and `name`. Reference arrays keep their order. Population queries are
+batched, so their number does not grow with the number of documents.
 
-Populated paths are added to inclusion projections automatically. Explicitly
-excluding a reference path prevents it from being fetched and populated. To keep
-other fields in an embedded document, include its parent in `select`.
+## Relation options
 
-Population uses additional batched queries to target collections. A root filter
-matches stored reference values, not fields on the resulting populated documents.
+To set options for a reference, pass an object instead of a view:
 
-For numeric references, see [matching numeric keys](/mongodb-extras/projections/#matching-numeric-keys).
+| Option | Default | Description |
+| --- | --- | --- |
+| `view` | | Sets the target view. |
+| `collection`, `select`, `populate` | | Define the target view in place. Use these instead of `view`. |
+| `onUnresolved` | `'null'` | Decides what happens when no document matches. See [unresolved references](#choose-how-unresolved-references-behave). |
+| `filter` | | Limits which documents can match. See [filter target documents](#filter-target-documents). |
+| `foreignKey` | `'_id'` | Sets the field that the stored value points to. See [foreign keys](#match-a-different-foreign-key). |
 
 ## Traverse embedded documents and arrays
 
-Use dot notation for a reference inside an embedded document or array element:
+Use dot notation for a reference inside a nested object or array:
 
 ```ts
 interface Conference {
@@ -58,35 +67,16 @@ const conference = await conferenceView.findOne()
 console.log(conference?.sessions[0]?.speakerId?.name)
 ```
 
-Here, selecting `sessions` keeps each session's `title` as well as its populated
-speaker. To populate relations of a referenced document, give its target view its
-own `populate` configuration. Keep view definitions acyclic.
+**Select the parent field to keep its other fields.** This example selects
+`sessions`, so each session keeps its `title`. Without it, each session contains
+only `speakerId`, and MongoDB removes any `null` entries from `sessions`.
 
-## Share a view configuration
-
-When two views differ by a few fields, define one as a constant and spread it
-into the other. `as const` keeps the selection literal for inference.
-
-```ts
-const articleDetailConfig = {
-  collection: articles,
-  select: { reviewerIds: 0 },
-  populate: { authorId: userPreview },
-} as const
-
-const articleDetail = defineView(articleDetailConfig)
-const articleSummary = defineView({
-  ...articleDetailConfig,
-  select: { ...articleDetailConfig.select, body: 0 },
-})
-```
-
-`articleSummary` omits `body`, and `articleDetail` keeps it. Treat the shared
-object as read-only after passing it to `defineView`.
+To populate references inside a populated document, add `populate` to its target
+view.
 
 ## Match a different foreign key
 
-Use `foreignKey` when the stored value points to a field other than `_id`:
+Set `foreignKey` when the stored value points to a field other than `_id`:
 
 ```ts
 interface Publisher {
@@ -120,14 +110,18 @@ const book = await bookView.findOne({ publisherCode: 'northwind' })
 console.log(book?.publisherCode?.name)
 ```
 
-The target selection must retain the matching key (`code` here). A view that
-excludes it is rejected when the relation is defined. Index custom foreign keys;
-use a unique index when each reference should identify one document. If several
-documents match a key, population uses the first returned match.
+- **Select the foreign key in the target view.** The view needs `code` to match
+  each publisher to its books. If `code` is not selected, `defineView` throws a
+  `TypeError`.
+- **Index the foreign key.** Population queries it on each read. If several
+  documents share a key, any one of them can be used.
+
+For keys stored as numbers, see
+[matching numeric keys](/mongodb-extras/queries/#matching-numeric-keys).
 
 ## Filter target documents
 
-Wrap a reusable view with `view` to add relation-specific options:
+Set `filter` to limit which documents can populate a reference:
 
 ```ts
 const reviewedArticles = defineView({
@@ -136,37 +130,42 @@ const reviewedArticles = defineView({
   populate: {
     reviewerIds: {
       view: userPreview,
-      filter: { name: { $ne: 'Hidden' } },
+      filter: { email: { $ne: 'hidden@example.com' } },
       onUnresolved: 'filter',
     },
   },
 })
 ```
 
-`filter` applies to the target collection's source schema, including fields
-omitted by its selection. Targets rejected by the filter are unresolved
-references; the root article remains in the result.
+The filter can use fields the view doesn't return, such as `email` here.
+
+**The filter does not remove articles from the result.** It only makes some
+references unresolved. This example sets `onUnresolved: 'filter'` to remove them
+from `reviewerIds`. Without it, each one becomes `null`.
 
 ## Choose how unresolved references behave
 
-Set `onUnresolved` on each relation:
+A reference is unresolved when no document matches it, such as after the document
+was deleted. Set `onUnresolved` to choose what happens:
 
-| Policy | Behavior |
-| --- | --- |
-| `'null'` (default) | Replace unmatched references with `null`; keep array positions and duplicates. |
-| `'filter'` | Remove unmatched and existing nullish array entries; an unmatched scalar becomes `null`. |
-| `'throw'` | Reject the read with `PopulateUnresolvedError` for an unresolved non-nullish reference. |
+| Policy | Single reference | Reference in an array |
+| --- | --- | --- |
+| `'null'` (default) | Becomes `null`. | Becomes `null` and keeps its position. |
+| `'filter'` | Becomes `null`. | Is removed. Stored `null` and `undefined` entries are removed too. |
+| `'throw'` | Throws a `PopulateUnresolvedError`. | Throws a `PopulateUnresolvedError`. |
 
-Existing `null`, `undefined`, and absent scalar fields are left as they are.
-The default and `'throw'` policies also preserve existing nullish array entries.
-
-For a required reference, where `D` is the target view's document type:
+The policy also changes the inferred type. `D` is the type of the populated
+document:
 
 | Policy | `ObjectId` | `ObjectId[]` |
 | --- | --- | --- |
 | `'null'` (default) | `D \| null` | `(D \| null)[]` |
 | `'filter'` | `D \| null` | `D[]` |
 | `'throw'` | `D` | `D[]` |
+
+A missing field or a stored `null` is not an unresolved reference. It stays as it
+is and does not throw under `'throw'`. Only `'filter'` removes a stored `null` from
+a reference array.
 
 ```ts
 import { PopulateUnresolvedError } from 'mongodb-extras'
@@ -186,10 +185,28 @@ try {
 }
 ```
 
-The error has code `POPULATE_UNRESOLVED`. Its `reason` is `'not-found'` when no
-target matches or `'unkeyable'` when the reference cannot form a lookup key.
-`index` identifies the original position for an array reference.
+`path` names the populated field, and `index` gives the position in a reference
+array. `reason` is `'not-found'` when no document matches, or `'unkeyable'` when
+the stored value can't be used as a key. The error's `code` is
+`'POPULATE_UNRESOLVED'`.
 
-All view read methods apply these policies. Driver and database errors propagate
-normally. See [projections and queries](/mongodb-extras/projections/) for
-query options, custom reads, and session propagation.
+## Share a view configuration
+
+When two views differ by a few fields, define the shared part once and spread it
+into both. Add `as const` so TypeScript can infer the selected fields.
+
+```ts
+const articleDetailConfig = {
+  collection: articles,
+  select: { reviewerIds: 0 },
+  populate: { authorId: userPreview },
+} as const
+
+const articleDetail = defineView(articleDetailConfig)
+const articleSummary = defineView({
+  ...articleDetailConfig,
+  select: { ...articleDetailConfig.select, body: 0 },
+})
+```
+
+`articleSummary` leaves out `body`, and `articleDetail` keeps it.

@@ -193,6 +193,24 @@ type Doc1_9 = typeof authorExcludeSecretWithId extends View<infer D, any> ? D : 
 type Expected1_9 = { _id: string; name: string; handle?: string }
 type Test1_9 = Expect<Equal<Doc1_9, Expected1_9>>
 
+// 1.10 Nested inclusion drops values without fields, and nested exclusion keeps them
+type Part = { name: string; bio: string }
+type MixedDoc = { part: Part | string | null; list: (Part | null)[]; raw: unknown } | { part: Part }
+type Test1_10a = Expect<
+  Equal<
+    ApplyProjection<MixedDoc, { _id: 0; 'part.name': 1; 'list.name': 1; 'raw.name': 1 }>,
+    | { part?: { name: string }; list: { name: string }[]; raw?: unknown }
+    | { part: { name: string } }
+  >
+>
+type Test1_10b = Expect<
+  Equal<
+    ApplyProjection<MixedDoc, { 'part.bio': 0; 'list.bio': 0; 'raw.bio': 0 }>,
+    | { part: { name: string } | string | null; list: ({ name: string } | null)[]; raw: unknown }
+    | { part: { name: string } }
+  >
+>
+
 // ============================================================================
 // 2. Population (Relations) Types
 // ============================================================================

@@ -22,9 +22,13 @@ export interface View<out TDoc = unknown, C extends CollectionSource = Collectio
   findOne(filter?: SourceFilter<C>, options?: ViewFindOneOptions): Promise<TDoc | null>
   /**
    * Returns one result per input ID, in input order.
-   * Repeated IDs produce repeated results, and missing IDs yield `null`.
+   * Repeated IDs produce repeated results. IDs that are missing or rejected by
+   * `options.filter` yield `null`.
    */
-  findByIds(ids: readonly SourceId<C>[], options?: ViewFindByIdsOptions): Promise<(TDoc | null)[]>
+  findByIds(
+    ids: readonly SourceId<C>[],
+    options?: ViewFindByIdsOptions<C>,
+  ): Promise<(TDoc | null)[]>
 }
 
 export interface ViewConfig<C extends CollectionSource = CollectionSource> {
@@ -68,10 +72,13 @@ export type ViewFindOptions = WithoutOptions<
   'projection' | 'explain' | 'raw' | 'returnKey'
 >
 
-export type ViewFindByIdsOptions = WithoutOptions<
+export type ViewFindByIdsOptions<C extends CollectionSource = CollectionSource> = WithoutOptions<
   ViewFindOptions,
   'sort' | 'skip' | 'limit' | 'collation'
->
+> & {
+  /** Filters source documents before projection, so it can use fields omitted by the view. */
+  filter?: SourceFilter<C>
+}
 
 export type ViewFindOneOptions = WithoutOptions<
   ViewFindOptions,

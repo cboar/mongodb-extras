@@ -55,6 +55,7 @@ Use standard Markdown links with the repository prefix:
 
 Before submitting, build the site and check links, page titles, canonical URLs,
 and `docs/dist/sitemap-0.xml`. Check TypeScript examples against the public API.
+When a change affects the README, keep it in step with the getting started page.
 Astro validates page front matter during the build. Starlight supplies the shared
 layout, navigation, table of contents, search, syntax highlighting, and SEO tags.
 

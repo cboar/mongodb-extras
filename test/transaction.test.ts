@@ -21,6 +21,10 @@ test('both sibling relations see writes in the active transaction', async (t) =>
       const doc = await view.findOne({ _id: 1 }, { session })
       assert.equal(doc?.author?.name, 'New author')
       assert.equal(doc?.editor?.name, 'New editor')
+
+      const filter = { name: 'New author' }
+      const [author] = await defineView({ collection: users }).findByIds([1], { filter, session })
+      assert.equal(author?._id, 1)
     }),
   )
 })
