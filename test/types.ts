@@ -512,7 +512,7 @@ type Nested = Expect<
     Projected<AccountDoc, typeof nested>,
     {
       _id: ObjectId
-      address?: { geo: { lat: number } } | null
+      address?: { geo: { lat: number } }
       sessions: readonly { speakers: { role: string }[] }[]
       matrix: { value: number }[][]
     }

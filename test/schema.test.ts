@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { defineView } from '../src/index.ts'
+import { defineView, type InferViewDocument } from '../src/index.ts'
 import { getDb, seedDatabase, type CourseDocument } from './shared.ts'
 
 test('positive schema type fixtures define valid view plans', async () => {
@@ -66,8 +66,8 @@ test('projections distinguish root _id defaults from nested and composite ids', 
   const { db } = await getDb()
   const collection = db.collection<{
     _id: { a: number; b: string }
-    profile: { _id: string; name: string }
-    matrix: { _id: string; a: number; b: string }[][]
+    profile: { _id: string; name: string } | null
+    matrix: ({ _id: string; a: number; b: string } | null)[][]
   }>('schema_projections')
   const document = {
     _id: { a: 1, b: 'root' },
@@ -86,6 +86,12 @@ test('projections distinguish root _id defaults from nested and composite ids', 
     profile: { name: 'Alice' },
     matrix: [[{ a: 2 }]],
   })
+
+  // MongoDB omits null parents, so the inferred type must allow the missing field.
+  const nullId = { a: 2, b: 'null' }
+  await collection.insertOne({ _id: nullId, profile: null, matrix: [[null]] })
+  const expected: InferViewDocument<typeof nestedView> = { _id: nullId, matrix: [[]] }
+  assert.deepEqual(await nestedView.findOne({ _id: nullId }), expected)
 
   const compositeView = defineView({ collection, select: { '_id.a': 1 } })
   const composite = await compositeView.read((col, { projection }) =>

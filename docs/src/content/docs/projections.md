@@ -12,8 +12,8 @@ The examples use the collections and views from
 
 ## Select the returned fields
 
-Set fields to `1` to return only those fields, or to `0` to return everything
-else. If you leave out `select`, the view returns every field.
+`select` takes a MongoDB projection. If you leave it out, the view returns every
+field.
 
 ```ts
 const articleTitle = defineView({
@@ -30,13 +30,13 @@ const title = await articleTitle.findOne()
 console.log(title?.title) // string | undefined
 ```
 
-- **Exclude `_id` explicitly if you don't want it.** MongoDB returns `_id` unless
-  you set `_id: 0`.
-- **Don't mix `1` and `0` in one `select`.** `_id` is the only field you can
-  exclude while including others. MongoDB rejects other combinations when you run
-  the query.
-- **Use dot notation for nested fields.** For example,
-  `select: { 'profile.displayName': 1 }` returns only that part of `profile`.
+If you select inside a field that is stored as `null`, MongoDB leaves the field out,
+so its type becomes optional. For example, `'profile.displayName': 1` returns no
+`profile` when it is `null`. Select `profile` itself to keep the `null`.
+
+In an array of objects, selecting a nested field such as `'sessions.title': 1`
+removes `null` entries and shifts later positions. Select `sessions` to keep every
+position.
 
 ## Reuse a selection
 

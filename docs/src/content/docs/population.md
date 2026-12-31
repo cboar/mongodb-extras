@@ -69,7 +69,7 @@ console.log(conference?.sessions[0]?.speakerId?.name)
 
 **Select the parent field to keep its other fields.** This example selects
 `sessions`, so each session keeps its `title`. Without it, each session contains
-only `speakerId`.
+only `speakerId`, and MongoDB removes any `null` entries from `sessions`.
 
 To populate references inside a populated document, add `populate` to its target
 view.
@@ -165,7 +165,7 @@ document:
 
 A missing field or a stored `null` is not an unresolved reference. It stays as it
 is and does not throw under `'throw'`. Only `'filter'` removes a stored `null` from
-an array.
+a reference array.
 
 ```ts
 import { PopulateUnresolvedError } from 'mongodb-extras'

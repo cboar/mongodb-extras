@@ -1,7 +1,6 @@
 import type { WithId } from 'mongodb'
 import type { DocumentSelection } from './core.ts'
-import type { ApplyProjection } from './schema.ts'
-import type { IsAny } from './view-validation.ts'
+import type { ApplyProjection, Leaf } from './schema.ts'
 
 /**
  * The document type a native query returns for a projection, before any population.
@@ -9,44 +8,26 @@ import type { IsAny } from './view-validation.ts'
  */
 export type Projected<T, S extends DocumentSelection> = ApplyProjection<WithId<T>, S>
 
-type Leaf =
-  | string
-  | number
-  | bigint
-  | boolean
-  | symbol
-  | null
-  | undefined
-  | Date
-  | RegExp
-  | Uint8Array
-  | ReadonlyMap<any, any>
-  | { readonly _bsontype: string }
-  | ((...args: any) => unknown)
-
 type IsSame<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false
 
 // Fields of unknown shape accept any path.
-type HasPath<T, P, Whole = T> =
-  IsAny<T> extends true
-    ? true
-    : unknown extends T
-      ? true
-      : T extends Leaf
-        ? false
-        : T extends readonly (infer Item)[]
-          ? IsSame<Item, Whole> extends true
-            ? false // Recursive arrays, such as JSON values, add no new paths
-            : HasPath<Item, P>
-          : [keyof T] extends [never]
-            ? true
-            : P extends keyof T
-              ? true
-              : P extends `${infer Head}.${infer Rest}`
-                ? Head extends keyof T
-                  ? HasPath<T[Head], Rest>
-                  : false
-                : false
+type HasPath<T, P, Whole = T> = unknown extends T
+  ? true
+  : T extends Leaf
+    ? false
+    : T extends readonly (infer Item)[]
+      ? IsSame<Item, Whole> extends true
+        ? false // Recursive arrays, such as JSON values, add no new paths
+        : HasPath<Item, P>
+      : [keyof T] extends [never]
+        ? true
+        : P extends keyof T
+          ? true
+          : P extends `${infer Head}.${infer Rest}`
+            ? Head extends keyof T
+              ? HasPath<T[Head], Rest>
+              : false
+            : false
 
 /** Maps selected paths that are missing from the document type to `never`. */
 export type ValidateSelection<T, S> = {
